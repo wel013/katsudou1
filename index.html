@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>スコアボード（かんたん版）</title>
+<style>
+  :root { --bg:#12141a; --panel:#1d212b; --text:#f2f4f8; --muted:#8b93a7; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Helvetica Neue", Arial, sans-serif;
+    overflow: hidden; touch-action: manipulation;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+
+  #board {
+    height: 100vh; height: 100dvh; width: 100vw;
+    display: grid; grid-template-rows: 29% 1fr 29%;
+    gap: 8px; padding: 8px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .row { min-height: 0; min-width: 0; display: flex; gap: 8px; justify-content: center; }
+  .row.mid { display: grid; grid-template-columns: 24% 1fr 24%; }
+  .row.top .panel { transform: rotate(180deg); }
+  .row.top .panel, .row.bottom .panel { flex: 1; max-width: 640px; }
+
+  .side { position: relative; container-type: size; min-width: 0; min-height: 0; }
+  .side .panel { position: absolute; left: 50%; top: 50%; width: 100cqh; height: 100cqw; }
+  .side.left .panel  { transform: translate(-50%, -50%) rotate(90deg); }
+  .side.right .panel { transform: translate(-50%, -50%) rotate(-90deg); }
+
+  .panel {
+    --c: #888;
+    container-type: size; position: relative;
+    background: color-mix(in srgb, var(--c) 10%, var(--panel));
+    border: 3px solid color-mix(in srgb, var(--c) 55%, transparent);
+    border-radius: 22px; padding: 2.5cqh 2.5cqw;
+    display: grid; grid-template-rows: 40% 1fr; gap: 2.5cqh; overflow: hidden;
+  }
+  .panel.leader { box-shadow: 0 0 0 2px var(--c), 0 0 30px -4px var(--c); }
+  .head { display: flex; align-items: center; gap: 3cqw; min-height: 0; }
+  .name {
+    font-size: min(11cqh, 6cqw); font-weight: 700; color: var(--c);
+    max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .score {
+    font-size: min(32cqh, 18cqw); font-weight: 800; line-height: 1; flex: 1;
+    font-variant-numeric: tabular-nums; text-align: center;
+    background: rgba(0,0,0,.25); border-radius: 16px; padding: 1cqh 0; cursor: pointer;
+  }
+  .score:active { filter: brightness(1.4); }
+  .last { font-size: min(9cqh, 5cqw); font-weight: 700; color: var(--muted); min-width: 18%; text-align: right; }
+
+  .btns { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr 1fr; gap: 2cqw; min-height: 0; }
+  .btns button {
+    font-size: min(13cqh, 7.5cqw); font-weight: 800; border-radius: 14px; background: #2a2f3c;
+    transition: transform .08s, filter .1s;
+  }
+  .btns button:active { transform: scale(.93); filter: brightness(1.35); }
+  .btns .pos { background: #1f6f43; }
+  .btns .neg { background: #8b2f3a; }
+  .btns .mul { background: #5a3fa8; }
+
+  .center {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    text-align: center; min-width: 0;
+  }
+  .center .title { font-size: clamp(18px, 3vw, 30px); font-weight: 800; }
+  .center .goal { font-size: clamp(14px, 2.2vw, 22px); color: var(--muted); }
+  .center .hint { font-size: clamp(11px, 1.5vw, 15px); color: var(--muted); }
+  .center .ctrl { display: flex; gap: 10px; margin-top: 4px; }
+  .center .ctrl button { background: #2a2f3c; padding: 12px 22px; border-radius: 14px; font-size: clamp(14px, 2vw, 20px); font-weight: 700; }
+  .center .ctrl button:disabled { opacity: .3; }
+  .center .ctrl button:active { filter: brightness(1.4); }
+
+  .modal {
+    position: fixed; inset: 0; z-index: 20; background: rgba(8,10,14,.92);
+    display: flex; align-items: center; justify-content: center; padding: 20px; overflow: auto;
+  }
+  .card { background:#1d212b; border-radius:26px; padding:28px 30px; width:min(560px,100%); box-shadow:0 20px 60px rgba(0,0,0,.5); }
+  .card h1 { margin: 0 0 18px; font-size: 28px; text-align: center; }
+  .card label { display:block; color:var(--muted); font-size:14px; font-weight:700; margin:16px 0 8px; letter-spacing:.08em; }
+  .seg { display:flex; gap:10px; }
+  .seg button { flex:1; padding:16px; border-radius:14px; background:#2a2f3c; font-size:22px; font-weight:800; }
+  .seg button.on { background:#3b82f6; }
+  .names { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .names input, .nums input {
+    width:100%; padding:14px; border-radius:12px; border:2px solid var(--c, #2a2f3c);
+    background:#12141a; color:var(--text); font-size:18px; font-weight:600; font-family:inherit;
+    -webkit-user-select:text; user-select:text;
+  }
+  .nums { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .nums input { border-color:#2a2f3c; text-align:center; }
+  .primary { width:100%; margin-top:22px; padding:18px; border-radius:16px; background:#22c55e; color:#08140c; font-size:22px; font-weight:800; }
+  .secondary { width:100%; margin-top:10px; padding:14px; border-radius:16px; background:#2a2f3c; font-size:18px; font-weight:700; }
+  .rank { list-style:none; padding:0; margin:12px 0 0; }
+  .rank li { display:flex; justify-content:space-between; padding:10px 14px; border-radius:12px; background:#12141a; margin-bottom:8px; font-size:20px; font-weight:700; }
+  .rank li:first-child { background:#3b2f0d; }
+  .trophy { text-align:center; font-size:54px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div id="board"></div>
+<div id="modal" class="modal hidden"></div>
+
+<script>
+(function () {
+  const COLORS = ['#4ade80', '#60a5fa', '#f472b6', '#fbbf24', '#c084fc'];
+  // 上段: +4 +6 +8 ×2 / 下段: −4 −6 −8 ×0
+  const OPS = [
+    { label: '+4', t: 'add', v: 4,  cls: 'pos' },
+    { label: '+6', t: 'add', v: 6,  cls: 'pos' },
+    { label: '+8', t: 'add', v: 8,  cls: 'pos' },
+    { label: '×2', t: 'mul', v: 2,  cls: 'mul' },
+    { label: '−4', t: 'add', v: -4, cls: 'neg' },
+    { label: '−6', t: 'add', v: -6, cls: 'neg' },
+    { label: '−8', t: 'add', v: -8, cls: 'neg' },
+    { label: '×0', t: 'mul', v: 0,  cls: 'mul' }
+  ];
+  // 下の席から時計回り
+  const SEATS = { 4: ['b', 'l', 't', 'r'], 5: ['b', 'l', 'tl', 'tr', 'r'] };
+
+  const KEY = 'cardgame-easy-v1';
+  const board = document.getElementById('board');
+  const modal = document.getElementById('modal');
+
+  let S = null;
+  let cfg = { n: 4, names: ['', '', '', '', ''], start: 15, target: 100 };
+
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (raw) { if (raw.cfg) cfg = Object.assign(cfg, raw.cfg); if (raw.S) S = raw.S; }
+  } catch (e) {}
+
+  function save() { try { localStorage.setItem(KEY, JSON.stringify({ cfg: cfg, S: S })); } catch (e) {} }
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  function pname(i) { return 'プレイヤー' + (i + 1); }
+
+  function newGame() {
+    S = {
+      n: cfg.n,
+      names: cfg.names.slice(0, cfg.n).map((nm, i) => nm || pname(i)),
+      scores: Array(cfg.n).fill(cfg.start),
+      last: Array(cfg.n).fill(''),
+      target: cfg.target,
+      over: false, keep: false,
+      history: []
+    };
+    save(); render();
+  }
+
+  function pushHistory() {
+    S.history.push(JSON.stringify({ scores: S.scores, last: S.last }));
+    if (S.history.length > 300) S.history.shift();
+  }
+
+  function checkWin() {
+    if (S.keep) return;
+    if (S.scores.some(s => s >= S.target)) S.over = true;
+  }
+
+  function act(a, i, x) {
+    if (!S) return;
+    if (a === 'op') {
+      if (S.over) return;
+      const op = OPS[x];
+      pushHistory();
+      S.scores[i] = op.t === 'mul' ? S.scores[i] * op.v : S.scores[i] + op.v;
+      S.last[i] = op.label;
+      checkWin();
+    } else if (a === 'edit') {
+      if (S.over) return;
+      const v = prompt(S.names[i] + ' の新しいスコア', S.scores[i]);
+      if (v === null) return;
+      const n = parseInt(String(v).replace('−', '-').trim(), 10);
+      if (isNaN(n)) return;
+      pushHistory();
+      S.scores[i] = n;
+      S.last[i] = '✎';
+      checkWin();
+    } else if (a === 'undo') {
+      const h = S.history.pop();
+      if (!h) return;
+      const p = JSON.parse(h);
+      S.scores = p.scores; S.last = p.last; S.over = false; S.keep = false;
+    }
+    save(); render();
+  }
+
+  function panelHTML(i) {
+    const max = Math.max.apply(null, S.scores);
+    const leader = S.scores[i] === max && max !== S.scores.reduce((a, b) => Math.min(a, b), Infinity);
+    const btns = OPS.map((o, k) =>
+      `<button class="${o.cls}" data-a="op" data-i="${i}" data-x="${k}">${o.label}</button>`).join('');
+    return `<div class="panel ${leader ? 'leader' : ''}" style="--c:${COLORS[i]}">
+      <div class="head">
+        <div class="name">${esc(S.names[i])}</div>
+        <div class="score" data-a="edit" data-i="${i}">${S.scores[i]}</div>
+        <div class="last">${esc(S.last[i] || '')}</div>
+      </div>
+      <div class="btns">${btns}</div>
+    </div>`;
+  }
+
+  function render() {
+    if (!S) { board.innerHTML = ''; showSetup(); return; }
+    const seats = SEATS[S.n];
+    const at = {};
+    seats.forEach((s, i) => { at[s] = panelHTML(i); });
+    const top = S.n === 4 ? at.t : at.tl + at.tr;
+
+    board.innerHTML =
+      `<div class="row top">${top}</div>
+       <div class="row mid">
+         <div class="side left">${at.l}</div>
+         <div class="center">
+           <div class="title">スコアボード</div>
+           <div class="goal">先に ${S.target} 点に到達した人の勝ち</div>
+           <div class="hint">ボタンで加減算 ／ 点数をタップで直接入力<br>だれでもいつでも変更できます</div>
+           <div class="ctrl">
+             <button data-a="undo" ${S.history.length ? '' : 'disabled'}>↶ 元に戻す</button>
+             <button data-a="menu">新しいゲーム</button>
+           </div>
+         </div>
+         <div class="side right">${at.r}</div>
+       </div>
+       <div class="row bottom">${at.b}</div>`;
+
+    if (S.over) showWinner(); else if (modal.dataset.kind === 'win') hideModal();
+  }
+
+  function hideModal() { modal.classList.add('hidden'); modal.innerHTML = ''; modal.dataset.kind = ''; }
+
+  function showWinner() {
+    const order = S.scores.map((s, i) => ({ s: s, i: i })).sort((a, b) => b.s - a.s);
+    modal.dataset.kind = 'win';
+    modal.classList.remove('hidden');
+    modal.innerHTML = `<div class="card">
+      <div class="trophy">🏆</div>
+      <h1 style="color:${COLORS[order[0].i]}">${esc(S.names[order[0].i])} の勝ち！</h1>
+      <ul class="rank">${order.map((o, r) =>
+        `<li><span>${r + 1}. ${esc(S.names[o.i])}</span><span>${o.s}</span></li>`).join('')}</ul>
+      <button class="primary" data-a="newsetup">新しいゲーム</button>
+      <button class="secondary" data-a="undo">↶ 直前の操作を取り消す</button>
+      <button class="secondary" data-a="keep">ゲームを続ける</button>
+    </div>`;
+  }
+
+  function showSetup() {
+    modal.dataset.kind = 'setup';
+    modal.classList.remove('hidden');
+    const inputs = [];
+    for (let i = 0; i < cfg.n; i++) {
+      inputs.push(`<input data-name="${i}" value="${esc(cfg.names[i])}" placeholder="${esc(pname(i))}" maxlength="14" style="--c:${COLORS[i]}" aria-label="${esc(pname(i))}">`);
+    }
+    modal.innerHTML = `<div class="card">
+      <h1>新しいゲーム</h1>
+      <label>プレイヤー人数</label>
+      <div class="seg">
+        <button data-a="setn" data-x="4" class="${cfg.n === 4 ? 'on' : ''}">4</button>
+        <button data-a="setn" data-x="5" class="${cfg.n === 5 ? 'on' : ''}">5</button>
+      </div>
+      <label>名前（下の席から時計回り）</label>
+      <div class="names">${inputs.join('')}</div>
+      <div class="nums">
+        <div><label>開始スコア</label><input type="number" inputmode="numeric" id="startIn" value="${cfg.start}"></div>
+        <div><label>勝利スコア</label><input type="number" inputmode="numeric" id="targetIn" value="${cfg.target}"></div>
+      </div>
+      <button class="primary" data-a="start">ゲーム開始</button>
+      ${S ? '<button class="secondary" data-a="cancelsetup">現在のゲームに戻る</button>' : ''}
+    </div>`;
+  }
+
+  function readSetup() {
+    modal.querySelectorAll('[data-name]').forEach(el => { cfg.names[+el.dataset.name] = el.value.trim(); });
+    const st = parseInt(document.getElementById('startIn').value, 10);
+    const tg = parseInt(document.getElementById('targetIn').value, 10);
+    if (!isNaN(st)) cfg.start = st;
+    if (!isNaN(tg)) cfg.target = tg;
+  }
+
+  document.addEventListener('click', function (e) {
+    const el = e.target.closest('[data-a]');
+    if (!el) return;
+    const a = el.dataset.a;
+    const i = el.dataset.i !== undefined ? +el.dataset.i : null;
+    const x = el.dataset.x !== undefined ? +el.dataset.x : null;
+    keepAwake();
+
+    if (a === 'menu') {
+      if (confirm('新しいゲームを始めますか？現在のスコアは失われます。')) { S = null; render(); }
+    } else if (a === 'newsetup') {
+      hideModal(); S = null; render();
+    } else if (a === 'keep') {
+      S.keep = true; S.over = false; hideModal(); save(); render();
+    } else if (a === 'setn') {
+      readSetup(); cfg.n = x; showSetup();
+    } else if (a === 'start') {
+      readSetup(); hideModal(); newGame();
+    } else if (a === 'cancelsetup') {
+      hideModal(); render();
+    } else if (a === 'undo' && S && S.over) {
+      hideModal(); act('undo');
+    } else {
+      act(a, i, x);
+    }
+  });
+
+  let wake = null;
+  function keepAwake() {
+    try {
+      if ('wakeLock' in navigator && !wake) {
+        navigator.wakeLock.request('screen').then(w => {
+          wake = w; w.addEventListener('release', () => { wake = null; });
+        }).catch(() => {});
+      }
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+  ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
+
+  render();
+})();
+</script>
+</body>
+</html>
